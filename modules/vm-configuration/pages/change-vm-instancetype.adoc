@@ -1,0 +1,288 @@
+= Change an Existing VM's Instancetype
+:navtitle: Change an Existing VM's Instancetype
+
+== Overview
+
+An instancetype defines a VM's CPU and memory profile. When a workload needs a different size, you can select another instancetype without recreating the VM. This tutorial creates a disposable VM with `u1.medium` (1 vCPU, 4Gi memory), changes that VM to `u1.large` (2 vCPUs, 8Gi memory), then checks both the saved VM configuration and the running virtual machine instance (VMI).
+
+Changing the instancetype while the VM is running invokes the cluster's VM update behavior. OpenShift might hotplug the new CPU and memory, start a live migration, or report that a restart is required. If a migration cannot schedule a destination pod, the guest can keep running without the full new profile. Stopping the VM before the change applies the new profile when it starts again.
+
+The lab uses a dedicated `instancetype-change-demo` project and general-purpose, cluster-scoped instancetypes. Check their values on your cluster before changing the VM. The web console path changes the instancetype of a running VM; the CLI path stops the VM first.
+
+== Prerequisites
+
+* OpenShift {ocp-min-version}+ with OpenShift Virtualization installed
+* Permission to create a project and operate a VM in it
+* The `u1.medium` and `u1.large` cluster instancetypes and `fedora` cluster preference available, with enough namespace quota and cluster capacity for the larger profile
+* For a live migration without a guest restart, another schedulable node with compatible CPU features and enough resources for the target profile
+* The `oc` and `virtctl` CLIs installed and authenticated to the cluster
+* Cluster access to pull `quay.io/containerdisks/fedora:latest` (the ephemeral container disk does not require a storage class)
+
+== Step 1: Create a lab VM with an instancetype
+
+Check that the required instancetypes and preference exist:
+
+[source,bash,role=execute]
+----
+oc get virtualmachineclusterinstancetype u1.medium u1.large
+oc get virtualmachineclusterpreference fedora
+----
+
+Create a project for this tutorial:
+
+[source,bash,role=execute]
+----
+oc new-project instancetype-change-demo
+----
+
+Download the manifest below. It creates a VM with the `u1.medium` instancetype and a container disk. The `Manual` run strategy lets you stop the VM for the CLI path without it immediately restarting.
+
+xref:attachment$change-vm-instancetype/vm-with-instancetype.yaml[Download vm-with-instancetype.yaml]
+
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: fedora-instancetype-change
+  namespace: instancetype-change-demo
+spec:
+  runStrategy: Manual
+  instancetype:
+    name: u1.medium
+    kind: VirtualMachineClusterInstancetype
+  preference:
+    name: fedora
+    kind: VirtualMachineClusterPreference
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: fedora-instancetype-change
+    spec:
+      domain:
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:latest
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora123
+              chpasswd:
+                expire: false
+----
+
+WARNING: The password in this lab manifest is for testing only. Use SSH keys or a unique secret for other VMs.
+
+Apply the downloaded file, start the VM, and wait for its VMI to be ready:
+
+[source,bash,role=execute]
+----
+oc apply -f vm-with-instancetype.yaml
+virtctl start fedora-instancetype-change -n instancetype-change-demo
+oc wait --for=condition=Ready vmi/fedora-instancetype-change -n instancetype-change-demo --timeout=300s
+----
+
+== Step 2: Record the current profile
+
+Confirm that the VM has a running VMI and references `u1.medium`:
+
+[source,bash,role=execute]
+----
+oc get vmi fedora-instancetype-change -n instancetype-change-demo
+oc get vmi fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.metadata.uid}{"\n"}'
+oc get vm fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.spec.instancetype.kind}{" "}{.spec.instancetype.name}{"\n"}'
+----
+
+Expected results:
+
+* The VMI shows `Running`. Record its UID so you can tell whether the running instance was replaced after the change.
+* The VM references `u1.medium` as a `VirtualMachineClusterInstancetype`.
+
+Inspect the source profile and the running VMI:
+
+[source,bash,role=execute]
+----
+oc get virtualmachineclusterinstancetype u1.medium -o jsonpath='{.spec.cpu.guest}{" vCPU, "}{.spec.memory.guest}{" memory\n"}'
+oc get vm fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.status.instancetypeRef.controllerRevisionRef.name}{"\n"}'
+oc get vmi fedora-instancetype-change -n instancetype-change-demo -o yaml
+----
+
+Record the controller revision name. In the VMI output, record `spec.domain.cpu` and `spec.domain.memory.guest`. Multiply `sockets`, `cores`, and `threads` to find the configured vCPU count. Keep these before values for comparison after the change.
+
+To record the guest's view, connect to its serial console:
+
+[source,bash,role=execute]
+----
+virtctl console fedora-instancetype-change -n instancetype-change-demo
+----
+
+If the console is blank, press `Enter` to show the Fedora login prompt.
+A VMI marked `Ready` can still be booting its guest.
+If login fails, wait for cloud-init to finish and retry.
+
+Sign in as `fedora` with password `fedora123` from the lab manifest.
+Run these commands *inside the guest*:
+
+[source,bash,role=execute]
+----
+nproc
+free -h
+----
+
+Record the CPU count and the `total` memory value. Press `Ctrl+]` to disconnect from the console.
+
+== Step 3: Inspect the target profile
+
+[source,bash,role=execute]
+----
+oc get virtualmachineclusterinstancetype u1.large -o jsonpath='{.spec.cpu.guest}{" vCPU, "}{.spec.memory.guest}{" memory\n"}'
+----
+
+For the common `u1.large` profile, expect 2 vCPUs and 8Gi of guest memory. If the object is absent or its values differ, this lab's commands and expected results do not apply as written. Use a cluster with the expected profile before continuing.
+
+== Step 4: Change the instancetype in the web console
+
+. In the OpenShift web console, select the `instancetype-change-demo` project, then select *Virtualization* -> *VirtualMachines* and open `fedora-instancetype-change`.
+. Select *Configuration* -> *Details*.
+. Click the current instancetype's CPU and memory text to open *Edit Instancetype*.
+. Select *General Purpose* from *Series* and `large` from *Size*. Confirm that the displayed profile has 2 CPUs and 8Gi memory.
+. Click *Save*.
+
+Clicking *Save* does not reset, stop, or restart the VM. The guest keeps running while OpenShift processes the new instancetype. One of these outcomes follows:
+
+* If the cluster and guest support live updates for both resource changes, OpenShift hotplugs the additional CPU and memory. The guest continues running with the new profile; a live migration may move it to a new launcher pod without rebooting it.
+* If the new profile cannot be applied live, the guest continues running without the full new CPU and memory profile. A *Restart required* warning appears below the VM name on its details page; expand it to see the reason. The same condition appears in the VM's *YAML* tab under `status.conditions` with `type: RestartRequired` and `status: "True"`. Select *Actions* -> *Restart* on the VM details page and wait for it to return to `Running` to apply the new profile. Saving the instancetype does not perform this restart for you.
+* If a live migration starts but its target pod cannot be scheduled, the original guest keeps running and the new pod stays `Pending`. The guest might still have the old effective CPU and memory, and a *Restart required* warning might not appear. Check the pod Events as described in *Verification*.
+
+Continue to *Verification* to find out which outcome occurred. Do not infer the running guest's resources from the Save action alone.
+
+=== CLI alternative
+
+Use this path instead of the web console steps if you want to make the change with `oc`. Stop the VM before patching its instancetype name. Because this lab VM uses the `Manual` run strategy, it stays stopped until you start it again.
+
+[source,bash,role=execute]
+----
+virtctl stop fedora-instancetype-change -n instancetype-change-demo
+oc wait --for=delete vmi/fedora-instancetype-change -n instancetype-change-demo --timeout=180s
+oc patch vm/fedora-instancetype-change -n instancetype-change-demo --type merge -p '{"spec":{"instancetype":{"name":"u1.large"}}}'
+virtctl start fedora-instancetype-change -n instancetype-change-demo
+----
+
+The patch retains the VM's existing `spec.instancetype.kind`; this example assumes it is `VirtualMachineClusterInstancetype`. Wait for the VM to become ready before checking the new VMI:
+
+[source,bash,role=execute]
+----
+oc wait --for=condition=Ready vmi/fedora-instancetype-change -n instancetype-change-demo --timeout=300s
+----
+
+== Verification
+
+Check the VM's launcher pods after the change:
+
+[source,bash,role=execute]
+----
+oc get pods -n instancetype-change-demo -l kubevirt.io/domain=fedora-instancetype-change
+----
+
+A newer launcher pod in `Pending` while the original launcher pod remains `Running` is consistent with a live migration in progress. Check for a migration object:
+
+[source,bash,role=execute]
+----
+oc get vmim -n instancetype-change-demo
+----
+
+If a migration is in progress, the guest continues to run on the original pod until the destination is ready; this is not a VM reset.
+
+If the new pod remains `Pending`, inspect its Events for scheduling or resource errors before continuing:
+
+[source,bash,role=execute]
+----
+oc describe pods -n instancetype-change-demo -l kubevirt.io/domain=fedora-instancetype-change
+----
+
+If the Events say that one node does not match the pod's node selector and the source node fails pod anti-affinity, the migration has no eligible destination. OpenShift can time out and retry while the original guest remains running. Provide a compatible destination node, or stop and start this disposable lab VM to apply the saved instancetype with downtime. A pending migration does not necessarily set `RestartRequired`.
+
+In the web console, open the VM's *YAML* tab and click *Reload*. Confirm that `spec.instancetype.name` is `u1.large`. The same check from the CLI is:
+
+[source,bash,role=execute]
+----
+oc get vm fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.spec.instancetype.name}{"\n"}'
+oc get vm fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.status.instancetypeRef.controllerRevisionRef.name}{"\n"}'
+----
+
+The controller revision reference identifies the immutable snapshot of the selected instancetype. Its name should differ from the reference recorded before the change. Then inspect the *running* VMI:
+
+[source,bash,role=execute]
+----
+oc get vmi fedora-instancetype-change -n instancetype-change-demo -o yaml
+oc get vmi fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.metadata.uid}{"\n"}'
+----
+
+Compare the VMI UID with the one recorded before the change. If it is the same, the running instance was not replaced; if it differs, a new VMI was created. Then compare `spec.domain.cpu` and `spec.domain.memory.guest` with the target instancetype. For this example, the CPU topology should multiply to 2 vCPUs and guest memory should be `8Gi`. The saved VM name alone does not prove that the running VMI has the new profile.
+
+[cols="1,2,2",options="header"]
+|===
+|Check |Before (`u1.medium`) |After (`u1.large`)
+
+|VM `spec.instancetype.name`
+|`u1.medium`
+|`u1.large`
+
+|Instancetype `spec.cpu.guest`
+|1
+|2
+
+|VMI vCPUs (`sockets` × `cores` × `threads`)
+|1
+|2
+
+|Instancetype and VMI guest memory
+|`4Gi`
+|`8Gi`
+|===
+
+If the VM reference changes but the VMI still shows the old profile, do not count the change as verified. Check the VM's conditions and events. If the VM reports `RestartRequired`, restart it from the web console as described in Step 4, then check the new VMI. If a migration is stuck in `Scheduling`, resolve the pod's scheduling error or stop and start the disposable VM to apply the saved profile with downtime.
+
+Reconnect to the guest to compare its CPU and memory values after the change:
+
+[source,bash,role=execute]
+----
+virtctl console fedora-instancetype-change -n instancetype-change-demo
+----
+
+If the console is blank, press `Enter` to show the login prompt.
+Sign in as `fedora` with password `fedora123` from the lab manifest.
+Run these commands *inside the guest*:
+
+[source,bash,role=execute]
+----
+nproc
+free -h
+----
+
+Compare the results with the values recorded before the change. A result of `2` from `nproc` confirms that the guest sees the target CPU count. The `total` memory shown by `free -h` can be lower than `8Gi` because the guest operating system reserves some memory. If the guest still shows the old values, check the VM conditions and whether your release requires a restart. Press `Ctrl+]` to disconnect.
+
+== Cleanup
+
+Delete the project and the disposable VM created for this tutorial:
+
+[source,bash,role=execute]
+----
+oc delete project instancetype-change-demo
+----
+
+== Additional resources
+
+* xref:instancetype-preference.adoc[Instancetype and Preference for Virtual Machine Definitions]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/virtualization/creating-a-virtual-machine[OpenShift Virtualization documentation: Change the instancetype for a VM,window=_blank]
