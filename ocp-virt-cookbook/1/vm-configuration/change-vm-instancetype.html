@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Change an Existing VM&#8217;s Instancetype :: OpenShift Virtualization cookbook</title>
+    <link rel="prev" href="instancetype-preference.html">
+    <link rel="next" href="windows-vm-virtio-drivers.html">
+    <meta name="generator" content="Antora 3.1.3">
+    <link rel="stylesheet" href="../../../_/css/site.css">
+    <script>var uiRootPath = '../../../_'</script>
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item" href="https://www.redhat.com" target="_blank"><img src="../../../_/img/redhat-logo.png" height="40px" alt="Red Hat"></a>
+      <a class="navbar-item" style="font-size: 24px; color: white" href="../../..">OpenShift Virtualization cookbook</a>
+      <div class="navbar-item search hide-for-print">
+        <div id="search-field" class="field">
+          <input id="search-input" type="text" placeholder="Search the docs">
+        </div>
+      </div>
+      <button class="navbar-burger" data-target="topbar-nav">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="https://github.com/RedHatQuickCourses/ocp-virt-cookbook/issues" target="_blank">Report Issues</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="ocp-virt-cookbook" data-version="1">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <h3 class="title"><a href="../index.html">OpenShift Virtualization cookbook</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../index.html">Introduction</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../getting-started/index.html">Getting Started</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-quick-start.html">Quick Start</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/prerequisites.html">Prerequisites</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/architecture-overview.html">Architecture Overview</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">Install OpenShift Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/default-storage-class.html">Storage Setup</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-web-console.html">Create VM from Web Console</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-cli-yaml.html">Create VM from CLI</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-lifecycle-states.html">VM Lifecycle States</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/virtctl-basics.html">Virtctl Basics</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">Cloud-init Fundamentals</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init Deep Dive</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">Installing QEMU Guest Agent</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Planes</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../storage/index.html">Storage Configuration</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Choosing a Storage Class</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Creating and Managing Storage Classes</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profiles</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator Installation</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM Troubleshooting</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/multi-disk-configuration.html">Multi-Disk VMs</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/expanding-vm-disk-size.html">Expanding VM Disk Size</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/cdi-operations.html">CDI Operations</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/disk-io-tuning.html">Disk I/O Tuning</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profiles</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">NFS Storage for VMs</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">Live Migration Storage</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../networking/index.html">Networking Configuration</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/static-ip-configuration.html">Static IP Configuration</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">Dual-Stack IPv4/IPv6 VMs</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">Cloud-init Troubleshooting</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-primary-networks.html">UDN Primary Networks</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN Deep Dive</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 Secondary Networks</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-secondary.html">Localnet Secondary Networks with CUDN</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-vlan.html">Localnet Secondary Networks with VLAN using NAD</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cudn-localnet-vlan.html">Localnet VLAN with CUDN</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/linux-bridges.html">Linux Bridges</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV Secondary Networks</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/network-policies-vms.html">Network Policies for VMs</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/metallb-loadbalancer.html">MetalLB Load Balancer for VMs</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress and Routes</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/ovs-bridge-troubleshooting.html">Troubleshooting Localnet Networks</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="index.html">Virtual Machine Configuration</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="remote-access-linux-vms.html">Remote Access to Linux VMs</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="remote-access-windows-vms.html">Remote Access to Windows VMs via RDP</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="ssh-access-windows-vms.html">Remote Access to Windows VMs via SSH</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-file-transfer.html">VM File Transfer</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="internal-dns-for-vms.html">Internal DNS for VMs</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="remote-access-linux-troubleshooting.html">Remote Access to Linux VMs Troubleshooting</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-templates.html">Virtual Machine Templates</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="instancetype-preference.html">Instancetype and Preference</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="2">
+    <a class="nav-link" href="change-vm-instancetype.html">Change an Existing VM&#8217;s Instancetype</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="windows-vm-virtio-drivers.html">Windows VMs with VirtIO Drivers</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="legacy-windows-versions.html">Legacy Windows Versions</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="infrastructure-node-placement.html">Infrastructure Node Placement</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="node-placement-affinity.html">Node Placement and Affinity</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="scheduling-tolerations-taints.html">Scheduling with Tolerations and Taints</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="hyperconverged-configuration.html">HyperConverged Configuration</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="hotplug-volumes-interfaces.html">Hotplug Volumes and Interfaces Deep Dive</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../performance/index.html">VM Performance Tuning</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/resource-limits-qos.html">Resource Limits and QoS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/cpu-pinning.html">Dedicated CPU Placement</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/numa-hugepages.html">NUMA and Hugepages</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/realtime-vms.html">Real-Time VMs</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM Monitoring and Metrics</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM Optimization</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM Lifecycle Management</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM Boot Order and Boot Sources</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">Custom Golden Images</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows Golden Images</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">Automated Golden Image Pipeline</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">Import qcow2 Boot Volume</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">Cloning VMs</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM Snapshots</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM Export and Import</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">Live Migration</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">Migrate from VMware (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">Golden Images Troubleshooting</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../manifests/index.html">Manifests</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../api/index.html">API Guide</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../api/api-component-overview.html">API Component Overview</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../agentic-vm-management/index.html">Agentic VM Management</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/getting-started.html">Getting Started with rh-virt</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/natural-language-vm-create.html">Natural Language VM Creation</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-lifecycle.html">AI VM Lifecycle Operations</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/vm-clone.html">Cloning VMs</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM Snapshot Management</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM Rebalancing and Live Migration</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 Skill Chaining</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../appendix/glossary.html">Glossary</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">OpenShift Virtualization cookbook</span>
+    <span class="version">1</span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <a class="title" href="../index.html">OpenShift Virtualization cookbook</a>
+      <ul class="versions">
+        <li class="version is-current is-latest">
+          <a href="../index.html">1</a>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="../index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
+    <li><a href="index.html">Virtual Machine Configuration</a></li>
+    <li><a href="change-vm-instancetype.html">Change an Existing VM&#8217;s Instancetype</a></li>
+  </ul>
+</nav>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">Change an Existing VM&#8217;s Instancetype</h1>
+<div class="sect1">
+<h2 id="_overview"><a class="anchor" href="#_overview"></a>Overview</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>An instancetype defines a VM&#8217;s CPU and memory profile. When a workload needs a different size, you can select another instancetype without recreating the VM. This tutorial creates a disposable VM with <code>u1.medium</code> (1 vCPU, 4Gi memory), changes that VM to <code>u1.large</code> (2 vCPUs, 8Gi memory), then checks both the saved VM configuration and the running virtual machine instance (VMI).</p>
+</div>
+<div class="paragraph">
+<p>Changing the instancetype while the VM is running invokes the cluster&#8217;s VM update behavior. OpenShift might hotplug the new CPU and memory, start a live migration, or report that a restart is required. If a migration cannot schedule a destination pod, the guest can keep running without the full new profile. Stopping the VM before the change applies the new profile when it starts again.</p>
+</div>
+<div class="paragraph">
+<p>The lab uses a dedicated <code>instancetype-change-demo</code> project and general-purpose, cluster-scoped instancetypes. Check their values on your cluster before changing the VM. The web console path changes the instancetype of a running VM; the CLI path stops the VM first.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_prerequisites"><a class="anchor" href="#_prerequisites"></a>Prerequisites</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>OpenShift 4.18+ with OpenShift Virtualization installed</p>
+</li>
+<li>
+<p>Permission to create a project and operate a VM in it</p>
+</li>
+<li>
+<p>The <code>u1.medium</code> and <code>u1.large</code> cluster instancetypes and <code>fedora</code> cluster preference available, with enough namespace quota and cluster capacity for the larger profile</p>
+</li>
+<li>
+<p>For a live migration without a guest restart, another schedulable node with compatible CPU features and enough resources for the target profile</p>
+</li>
+<li>
+<p>The <code>oc</code> and <code>virtctl</code> CLIs installed and authenticated to the cluster</p>
+</li>
+<li>
+<p>Cluster access to pull <code>quay.io/containerdisks/fedora:latest</code> (the ephemeral container disk does not require a storage class)</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_step_1_create_a_lab_vm_with_an_instancetype"><a class="anchor" href="#_step_1_create_a_lab_vm_with_an_instancetype"></a>Step 1: Create a lab VM with an instancetype</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Check that the required instancetypes and preference exist:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get virtualmachineclusterinstancetype u1.medium u1.large
+oc get virtualmachineclusterpreference fedora</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Create a project for this tutorial:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc new-project instancetype-change-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Download the manifest below. It creates a VM with the <code>u1.medium</code> instancetype and a container disk. The <code>Manual</code> run strategy lets you stop the VM for the CLI path without it immediately restarting.</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/change-vm-instancetype/vm-with-instancetype.yaml" class="xref attachment">Download vm-with-instancetype.yaml</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: fedora-instancetype-change
+  namespace: instancetype-change-demo
+spec:
+  runStrategy: Manual
+  instancetype:
+    name: u1.medium
+    kind: VirtualMachineClusterInstancetype
+  preference:
+    name: fedora
+    kind: VirtualMachineClusterPreference
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: fedora-instancetype-change
+    spec:
+      domain:
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:latest
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora123
+              chpasswd:
+                expire: false</code></pre>
+</div>
+</div>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+The password in this lab manifest is for testing only. Use SSH keys or a unique secret for other VMs.
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>Apply the downloaded file, start the VM, and wait for its VMI to be ready:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f vm-with-instancetype.yaml
+virtctl start fedora-instancetype-change -n instancetype-change-demo
+oc wait --for=condition=Ready vmi/fedora-instancetype-change -n instancetype-change-demo --timeout=300s</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_step_2_record_the_current_profile"><a class="anchor" href="#_step_2_record_the_current_profile"></a>Step 2: Record the current profile</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Confirm that the VM has a running VMI and references <code>u1.medium</code>:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi fedora-instancetype-change -n instancetype-change-demo
+oc get vmi fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.metadata.uid}{"\n"}'
+oc get vm fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.spec.instancetype.kind}{" "}{.spec.instancetype.name}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Expected results:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>The VMI shows <code>Running</code>. Record its UID so you can tell whether the running instance was replaced after the change.</p>
+</li>
+<li>
+<p>The VM references <code>u1.medium</code> as a <code>VirtualMachineClusterInstancetype</code>.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>Inspect the source profile and the running VMI:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get virtualmachineclusterinstancetype u1.medium -o jsonpath='{.spec.cpu.guest}{" vCPU, "}{.spec.memory.guest}{" memory\n"}'
+oc get vm fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.status.instancetypeRef.controllerRevisionRef.name}{"\n"}'
+oc get vmi fedora-instancetype-change -n instancetype-change-demo -o yaml</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Record the controller revision name. In the VMI output, record <code>spec.domain.cpu</code> and <code>spec.domain.memory.guest</code>. Multiply <code>sockets</code>, <code>cores</code>, and <code>threads</code> to find the configured vCPU count. Keep these before values for comparison after the change.</p>
+</div>
+<div class="paragraph">
+<p>To record the guest&#8217;s view, connect to its serial console:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl console fedora-instancetype-change -n instancetype-change-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>If the console is blank, press <code>Enter</code> to show the Fedora login prompt.
+A VMI marked <code>Ready</code> can still be booting its guest.
+If login fails, wait for cloud-init to finish and retry.</p>
+</div>
+<div class="paragraph">
+<p>Sign in as <code>fedora</code> with password <code>fedora123</code> from the lab manifest.
+Run these commands <strong>inside the guest</strong>:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">nproc
+free -h</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Record the CPU count and the <code>total</code> memory value. Press <code>Ctrl+]</code> to disconnect from the console.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_step_3_inspect_the_target_profile"><a class="anchor" href="#_step_3_inspect_the_target_profile"></a>Step 3: Inspect the target profile</h2>
+<div class="sectionbody">
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get virtualmachineclusterinstancetype u1.large -o jsonpath='{.spec.cpu.guest}{" vCPU, "}{.spec.memory.guest}{" memory\n"}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>For the common <code>u1.large</code> profile, expect 2 vCPUs and 8Gi of guest memory. If the object is absent or its values differ, this lab&#8217;s commands and expected results do not apply as written. Use a cluster with the expected profile before continuing.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_step_4_change_the_instancetype_in_the_web_console"><a class="anchor" href="#_step_4_change_the_instancetype_in_the_web_console"></a>Step 4: Change the instancetype in the web console</h2>
+<div class="sectionbody">
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p>In the OpenShift web console, select the <code>instancetype-change-demo</code> project, then select <strong>Virtualization</strong> &#8594; <strong>VirtualMachines</strong> and open <code>fedora-instancetype-change</code>.</p>
+</li>
+<li>
+<p>Select <strong>Configuration</strong> &#8594; <strong>Details</strong>.</p>
+</li>
+<li>
+<p>Click the current instancetype&#8217;s CPU and memory text to open <strong>Edit Instancetype</strong>.</p>
+</li>
+<li>
+<p>Select <strong>General Purpose</strong> from <strong>Series</strong> and <code>large</code> from <strong>Size</strong>. Confirm that the displayed profile has 2 CPUs and 8Gi memory.</p>
+</li>
+<li>
+<p>Click <strong>Save</strong>.</p>
+</li>
+</ol>
+</div>
+<div class="paragraph">
+<p>Clicking <strong>Save</strong> does not reset, stop, or restart the VM. The guest keeps running while OpenShift processes the new instancetype. One of these outcomes follows:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>If the cluster and guest support live updates for both resource changes, OpenShift hotplugs the additional CPU and memory. The guest continues running with the new profile; a live migration may move it to a new launcher pod without rebooting it.</p>
+</li>
+<li>
+<p>If the new profile cannot be applied live, the guest continues running without the full new CPU and memory profile. A <strong>Restart required</strong> warning appears below the VM name on its details page; expand it to see the reason. The same condition appears in the VM&#8217;s <strong>YAML</strong> tab under <code>status.conditions</code> with <code>type: RestartRequired</code> and <code>status: "True"</code>. Select <strong>Actions</strong> &#8594; <strong>Restart</strong> on the VM details page and wait for it to return to <code>Running</code> to apply the new profile. Saving the instancetype does not perform this restart for you.</p>
+</li>
+<li>
+<p>If a live migration starts but its target pod cannot be scheduled, the original guest keeps running and the new pod stays <code>Pending</code>. The guest might still have the old effective CPU and memory, and a <strong>Restart required</strong> warning might not appear. Check the pod Events as described in <strong>Verification</strong>.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>Continue to <strong>Verification</strong> to find out which outcome occurred. Do not infer the running guest&#8217;s resources from the Save action alone.</p>
+</div>
+<div class="sect2">
+<h3 id="_cli_alternative"><a class="anchor" href="#_cli_alternative"></a>CLI alternative</h3>
+<div class="paragraph">
+<p>Use this path instead of the web console steps if you want to make the change with <code>oc</code>. Stop the VM before patching its instancetype name. Because this lab VM uses the <code>Manual</code> run strategy, it stays stopped until you start it again.</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl stop fedora-instancetype-change -n instancetype-change-demo
+oc wait --for=delete vmi/fedora-instancetype-change -n instancetype-change-demo --timeout=180s
+oc patch vm/fedora-instancetype-change -n instancetype-change-demo --type merge -p '{"spec":{"instancetype":{"name":"u1.large"}}}'
+virtctl start fedora-instancetype-change -n instancetype-change-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The patch retains the VM&#8217;s existing <code>spec.instancetype.kind</code>; this example assumes it is <code>VirtualMachineClusterInstancetype</code>. Wait for the VM to become ready before checking the new VMI:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc wait --for=condition=Ready vmi/fedora-instancetype-change -n instancetype-change-demo --timeout=300s</code></pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_verification"><a class="anchor" href="#_verification"></a>Verification</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Check the VM&#8217;s launcher pods after the change:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get pods -n instancetype-change-demo -l kubevirt.io/domain=fedora-instancetype-change</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>A newer launcher pod in <code>Pending</code> while the original launcher pod remains <code>Running</code> is consistent with a live migration in progress. Check for a migration object:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmim -n instancetype-change-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>If a migration is in progress, the guest continues to run on the original pod until the destination is ready; this is not a VM reset.</p>
+</div>
+<div class="paragraph">
+<p>If the new pod remains <code>Pending</code>, inspect its Events for scheduling or resource errors before continuing:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc describe pods -n instancetype-change-demo -l kubevirt.io/domain=fedora-instancetype-change</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>If the Events say that one node does not match the pod&#8217;s node selector and the source node fails pod anti-affinity, the migration has no eligible destination. OpenShift can time out and retry while the original guest remains running. Provide a compatible destination node, or stop and start this disposable lab VM to apply the saved instancetype with downtime. A pending migration does not necessarily set <code>RestartRequired</code>.</p>
+</div>
+<div class="paragraph">
+<p>In the web console, open the VM&#8217;s <strong>YAML</strong> tab and click <strong>Reload</strong>. Confirm that <code>spec.instancetype.name</code> is <code>u1.large</code>. The same check from the CLI is:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vm fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.spec.instancetype.name}{"\n"}'
+oc get vm fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.status.instancetypeRef.controllerRevisionRef.name}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The controller revision reference identifies the immutable snapshot of the selected instancetype. Its name should differ from the reference recorded before the change. Then inspect the <strong>running</strong> VMI:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi fedora-instancetype-change -n instancetype-change-demo -o yaml
+oc get vmi fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.metadata.uid}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Compare the VMI UID with the one recorded before the change. If it is the same, the running instance was not replaced; if it differs, a new VMI was created. Then compare <code>spec.domain.cpu</code> and <code>spec.domain.memory.guest</code> with the target instancetype. For this example, the CPU topology should multiply to 2 vCPUs and guest memory should be <code>8Gi</code>. The saved VM name alone does not prove that the running VMI has the new profile.</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 20%;">
+<col style="width: 40%;">
+<col style="width: 40%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Check</th>
+<th class="tableblock halign-left valign-top">Before (<code>u1.medium</code>)</th>
+<th class="tableblock halign-left valign-top">After (<code>u1.large</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VM <code>spec.instancetype.name</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>u1.medium</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>u1.large</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Instancetype <code>spec.cpu.guest</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">1</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">2</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VMI vCPUs (<code>sockets</code> × <code>cores</code> × <code>threads</code>)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">1</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">2</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Instancetype and VMI guest memory</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>4Gi</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>8Gi</code></p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>If the VM reference changes but the VMI still shows the old profile, do not count the change as verified. Check the VM&#8217;s conditions and events. If the VM reports <code>RestartRequired</code>, restart it from the web console as described in Step 4, then check the new VMI. If a migration is stuck in <code>Scheduling</code>, resolve the pod&#8217;s scheduling error or stop and start the disposable VM to apply the saved profile with downtime.</p>
+</div>
+<div class="paragraph">
+<p>Reconnect to the guest to compare its CPU and memory values after the change:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl console fedora-instancetype-change -n instancetype-change-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>If the console is blank, press <code>Enter</code> to show the login prompt.
+Sign in as <code>fedora</code> with password <code>fedora123</code> from the lab manifest.
+Run these commands <strong>inside the guest</strong>:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">nproc
+free -h</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Compare the results with the values recorded before the change. A result of <code>2</code> from <code>nproc</code> confirms that the guest sees the target CPU count. The <code>total</code> memory shown by <code>free -h</code> can be lower than <code>8Gi</code> because the guest operating system reserves some memory. If the guest still shows the old values, check the VM conditions and whether your release requires a restart. Press <code>Ctrl+]</code> to disconnect.</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_cleanup"><a class="anchor" href="#_cleanup"></a>Cleanup</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Delete the project and the disposable VM created for this tutorial:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc delete project instancetype-change-demo</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_additional_resources"><a class="anchor" href="#_additional_resources"></a>Additional resources</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><a href="instancetype-preference.html" class="xref page">Instancetype and Preference for Virtual Machine Definitions</a></p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/virtualization/creating-a-virtual-machine" target="_blank" rel="noopener">OpenShift Virtualization documentation: Change the instancetype for a VM</a></p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="instancetype-preference.html">Instancetype and Preference</a></span>
+  <span class="next"><a href="windows-vm-virtio-drivers.html">Windows VMs with VirtIO Drivers</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <img src="../../../_/img/rhl-logo-red.png" height="40px" alt="Red Hat"  href="https://redhat.com" >
+</footer><script id="site-script" src="../../../_/js/site.js" data-ui-root-path="../../../_"></script>
+<script async src="../../../_/js/vendor/highlight.js"></script>
+<script src="../../../_/js/vendor/lunr.js"></script>
+<script src="../../../_/js/search-ui.js" id="search-ui-script" data-site-root-path="../../.." data-snippet-length="100" data-stylesheet="../../../_/css/search.css"></script>
+<script async src="../../../search-index.js"></script>
+  </body>
+</html>
