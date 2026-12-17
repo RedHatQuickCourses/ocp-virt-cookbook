@@ -1,0 +1,481 @@
+= Advanced GPU Management for OpenShift Virtualization VMs
+:navtitle: Advanced GPU Management
+
+== Overview
+
+This tutorial covers NVIDIA GPU assignment to virtual machines (VMs) on OpenShift Container Platform (OCP) 5.0. It compares full PCI passthrough with NVIDIA vGPU, configures GPU Operator workload modes, exposes GPU resources to OpenShift Virtualization, and verifies the device and guest driver.
+
+[IMPORTANT]
+====
+Check the support status for the exact OCP, OpenShift Virtualization, GPU Operator, GPU model, and vGPU software combination before you deploy. The OCP 5.0 virtualization guide documents GPU passthrough and vGPU procedures. However, NVIDIA GPU Operator 26.7 lists OCP 5.0 in its general platform table while its dedicated KubeVirt and OpenShift Virtualization support table lists OCP 4.18 through 4.22 only. NVIDIA's published virtualization matrix does not yet confirm OCP 5.0. Treat the procedures below as configuration guidance until NVIDIA confirms your exact combination. Do not use an unlisted combination for production workloads.
+
+See the link:https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/26.7/platform-support.html[NVIDIA GPU Operator platform support matrix,window=_blank] and link:https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/virtualization/managing-vms[OCP 5.0 virtualization documentation,window=_blank].
+====
+
+== What You'll Learn
+
+* Compare PCI passthrough with vGPU assignment and select a path for your workload
+* Install NFD and the NVIDIA GPU Operator in the required order
+* Configure GPU Operator sandbox workload components and node modes
+* Permit GPU resources through the HyperConverged custom resource
+* Attach a GPU resource to a VM
+* Install and verify the matching NVIDIA guest driver
+* Store an NVIDIA License System client token in a Kubernetes Secret
+* Diagnose common host, operator, scheduler, VM, guest, and licensing failures
+
+== Prerequisites
+
+* An OCP 5.0 bare-metal cluster with OpenShift Virtualization installed
+* An NVIDIA GPU model and firmware configuration supported by Red Hat and NVIDIA for your selected mode
+* For the GPU Operator-managed path, the Node Feature Discovery (NFD) Operator and a running `NodeFeatureDiscovery` instance; the procedure installs them before the NVIDIA GPU Operator
+* A supported guest operating system and the matching NVIDIA driver package
+* `oc`, `virtctl`, `jq`, and host access for checking PCI devices
+* Cluster-admin access for cluster configuration and a project where you can create a test VM
+* An NVIDIA License System client token and reachable CLS or DLS service if the vGPU profile requires licensing
+
+== Choose a GPU Assignment Model
+
+Choose the assignment mode before changing node or HyperConverged configuration. A GPU node must use one GPU Operator workload mode at a time: container, VM passthrough, or VM vGPU.
+
+[cols="1,2,2,2",options="header"]
+|===
+| Mode | What the VM receives | Resource and isolation model | Operational notes
+
+| PCI passthrough
+| A physical GPU assigned to one VM
+| The VM owns the assigned PCI device while it is running. The device is not split among VMs by this mode.
+| Requires IOMMU and VFIO configuration. A VM with a passed-through PCI device cannot live migrate. Plan node maintenance and VM placement accordingly.
+
+| NVIDIA vGPU
+| A mediated GPU device based on a supported vGPU profile
+| The GPU and profile determine how memory and compute are shared. Time-sliced profiles share GPU execution time. MIG-backed profiles use supported hardware partitions and require the matching NVIDIA software.
+| Requires compatible host and guest vGPU software. Some profiles require NVIDIA License System licensing. Check each profile's supported GPU models, guest limits, and license terms.
+|===
+
+Use the GPU Operator-managed path when its supported matrix covers your cluster. The operator's sandbox device plugin advertises resources for VMs; `vfioManager` supports passthrough, and `vgpuManager` plus `vgpuDeviceManager` support vGPU. Use the OpenShift-native configuration documented by Red Hat when you manage PCI/VFIO or mediated-device creation through OpenShift Virtualization. Do not let both paths manage the same GPU or mediated devices on a node.
+
+For an OpenShift-native PCI configuration with GPU Operator installed, follow Red Hat's procedure and disable GPU Operator operands on the target node with `nvidia.com/gpu.deploy.operands=false`. This prevents both stacks from taking ownership of the device. For GPU Operator-managed vGPU, disable OpenShift Virtualization's native mediated-device creation and set `externalResourceProvider: true` for the vGPU resource. See the link:https://docs.nvidia.com/datacenter/cloud-native/openshift/26.7/openshift-virtualization.html[NVIDIA OpenShift Virtualization integration guide,window=_blank].
+
+=== Workload Examples
+
+These examples show workloads that have used NVIDIA GPU virtualization. Their platform details describe the cited deployment only; they do not establish OCP support or predict performance on your cluster.
+
+* The link:https://www.nvidia.com/content/dam/en-zz/Solutions/design-visualization/customer-stories/vgpu-case-study-wbcm-us-582239-r3-lr.pdf[WBCM NVIDIA vGPU case study,window=_blank] describes virtual engineering desktops using Citrix XenDesktop, Citrix XenServer, and Tesla M10 GPUs.
+* The link:https://www.nvidia.com/en-us/case-studies/architectural-design-and-remote-collaboration/[Parkhill NVIDIA case study,window=_blank] describes remote architectural design with vGPU profiles. The case study page does not identify the hypervisor.
+* The link:https://www.nvidia.com/content/dam/en-zz/Solutions/design-visualization/solutions/resources/documents1/Innovating_Desktop_Flight_Simulation_Delivery.pdf[NVIDIA flight simulation paper,window=_blank] reports a virtual flight-simulation proof of concept on VMware vSphere 6.5 with P40 GPUs.
+* The link:https://www.dell.com/en-us/infohub/articles/digital-twin-journey-computer-vision-ai-model-enhancement-with-dell-technologies-solutions-nvidia-omniverse[Dell Omniverse and computer vision paper,window=_blank] describes an engineering lab validation using VMware ESXi 8.0 U2 and four L40 GPUs. It covers synthetic data and model development, training, and inference; it is not an OCP production case.
+
+== Procedure
+
+=== Step 1: Check the supported software and GPU combination
+
+Confirm the exact OpenShift Virtualization and GPU Operator versions, GPU model, vGPU Manager release, and guest operating system against both vendors' support information. The NVIDIA 26.7 virtualization table does not currently list OCP 5.0, so contact NVIDIA for confirmation before using this combination beyond evaluation.
+
+Record the cluster and OpenShift Virtualization versions:
+
+[source,bash,role=execute]
+----
+oc version
+oc get csv -n openshift-cnv
+----
+
+Record the GPU Operator policy and GPU node names, if the operator is installed:
+
+[source,bash,role=execute]
+----
+oc get clusterpolicy.nvidia.com
+oc get nodes -o wide
+----
+
+Check the NVIDIA support matrices for the exact GPU model, host driver, vGPU profile, guest driver, and guest OS. Do not infer support from a similar GPU family or from a support entry for generic OCP workloads.
+
+=== Step 2: Check the GPU node hardware and firmware
+
+Use a dedicated GPU worker when possible. Enable Intel VT-d or AMD IOMMU in the server firmware. For Ampere and newer NVIDIA GPUs using vGPU, enable SR-IOV in firmware when required by the supported GPU and NVIDIA vGPU release. SR-IOV is a vGPU prerequisite in those configurations; this tutorial does not configure an SR-IOV GPU attachment path.
+
+Inspect the GPU and its PCI vendor and product IDs on the target node:
+
+[source,bash,role=execute]
+----
+lspci -nnk -d 10de:
+----
+
+For PCI passthrough, verify that the host is configured to bind the assigned GPU to `vfio-pci`. For an OpenShift-native passthrough configuration, use the Red Hat procedure for the correct MachineConfigPool and GPU model. Avoid applying a driver blocklist to a broad worker pool: a blocklist affects every device handled by that kernel module on those nodes.
+
+For a GPU Operator-managed path, let the documented GPU Operator components configure the node. Do not also apply the native `vfio-pci` ownership procedure to the same GPU.
+
+=== Step 3: Install the Node Feature Discovery Operator
+
+The NVIDIA GPU Operator on OpenShift requires the NFD Operator. The NFD Operator manages NFD, which detects hardware and labels GPU nodes. Installing the NFD Operator alone does not start discovery; create a `NodeFeatureDiscovery` instance as well. Install one NFD instance for the cluster and reuse an existing instance if one is already managed.
+
+In the OpenShift web console, open **Ecosystem > System Catalog**, select **All Projects**, search for **Node Feature Discovery**, and install it in the `openshift-nfd` namespace. If an install plan requires approval, approve the plan for this Operator.
+
+Verify that the Operator is installed:
+
+[source,bash,role=execute]
+----
+oc get csv -n openshift-nfd
+oc get pods -n openshift-nfd
+----
+
+Wait for the NFD ClusterServiceVersion to show `Succeeded` and the controller pod to show `Running` before creating the NFD instance.
+
+Create the NFD instance from the console. Open **Ecosystem > Installed Operators**, select **Node Feature Discovery**, and choose **NodeFeatureDiscovery** under **Provided APIs**. Create an instance using the prepopulated values. NVIDIA documents these defaults as valid for the GPU Operator.
+
+Wait for NFD worker pods to become ready, then verify that NFD identified the NVIDIA GPU on the target node:
+
+[source,bash,role=execute]
+----
+GPU_NODE="gpu-worker-0"
+oc get node "$GPU_NODE" -L feature.node.kubernetes.io/pci-10de.present
+----
+
+The GPU node must show `feature.node.kubernetes.io/pci-10de.present=true`. If it does not, inspect the NFD Operator subscription and install plan, NFD controller and worker pods, and the node's PCI inventory before installing the GPU Operator. Follow the link:https://docs.nvidia.com/datacenter/cloud-native/openshift/26.7/install-nfd.html[NVIDIA NFD installation guide,window=_blank] for the supported NFD Operator and instance workflow.
+
+=== Step 4: Prepare the vGPU Manager image
+
+Skip this step for PCI passthrough. For vGPU, build the NVIDIA vGPU Manager image from the authorized package in the NVIDIA Licensing Portal and push it to a private registry. The host vGPU Manager image, its driver version, and the OpenShift host operating system must match the NVIDIA vGPU release.
+
+Follow the link:https://docs.nvidia.com/datacenter/cloud-native/openshift/26.7/openshift-virtualization.html[NVIDIA vGPU Manager image instructions,window=_blank] for the package, build repository, image tag, and push workflow. The NVIDIA 26.7 instructions list OpenShift host image tags through OCP 4.22, not OCP 5.0. Do not reuse the closest older tag for OCP 5.0; confirm the supported host image tag and software combination with NVIDIA before building or deploying vGPU.
+
+The vGPU Manager image is private. Before creating the `ClusterPolicy`, create an image pull Secret in the `nvidia-gpu-operator` namespace using **Workloads > Secrets > Create > Image Pull Secret**. Enter your private registry details in the console and save the Secret as `vgpu-manager-pull-secret`. Do not put registry credentials in YAML or shell history.
+
+=== Step 5: Install the NVIDIA GPU Operator
+
+Install the OpenShift version of the NVIDIA GPU Operator after NFD is running. Use the OpenShift software catalog for this workflow; the generic NVIDIA Helm procedure deploys NFD differently.
+
+In the OpenShift web console, open **Ecosystem > System Catalog**, select **All Projects**, search for **NVIDIA GPU Operator**, and install it in the recommended `nvidia-gpu-operator` namespace. Select the Operator channel and version that match your confirmed support combination. The NVIDIA 26.7 guide documents channel `v26.7`; the current NVIDIA virtualization matrix does not list OCP 5.0, so confirm support before selecting it for this cluster.
+
+If the install plan uses manual approval, inspect and approve the plan for the NVIDIA GPU Operator in the console. Do not approve unrelated install plans. The `nvidia-gpu-operator` namespace is recommended because NVIDIA's OpenShift install enables cluster monitoring for it automatically.
+
+Verify the ClusterServiceVersion and Operator pod:
+
+[source,bash,role=execute]
+----
+oc get csv -n nvidia-gpu-operator
+oc get pods -n nvidia-gpu-operator
+----
+
+Wait for the NVIDIA GPU Operator ClusterServiceVersion to show `Succeeded` and the Operator pod to show `Running`. This installs the Operator controller and API; you still need to create a `ClusterPolicy` to configure GPU components.
+
+See the link:https://docs.nvidia.com/datacenter/cloud-native/openshift/26.7/install-gpu-ocp.html[NVIDIA GPU Operator installation guide for OpenShift,window=_blank] for the current catalog, channel, namespace, and install-plan details.
+
+=== Step 6: Configure the GPU Operator workload mode
+
+Create the GPU Operator `ClusterPolicy` if the Operator does not already have one. In the console, open **Ecosystem > Installed Operators > NVIDIA GPU Operator > Provided APIs > ClusterPolicy > Create ClusterPolicy**. The default object name is `gpu-cluster-policy`. If a policy already exists, inspect it and merge the selected fields into it rather than creating a second policy.
+
+For CLI editing of an existing policy, first check its name:
+
+[source,bash,role=execute]
+----
+oc get clusterpolicy.nvidia.com
+----
+
+Use the returned policy name to edit the existing object:
+
+[source,bash,role=execute]
+----
+POLICY_NAME="gpu-cluster-policy"
+oc edit clusterpolicy "$POLICY_NAME"
+----
+
+Preserve the other policy settings. Enable `sandboxWorkloads` and `sandboxDevicePlugin`, then enable components for your selected mode. For passthrough, use this fragment:
+
+[source,yaml]
+----
+spec:
+  sandboxWorkloads:
+    enabled: true
+    defaultWorkload: vm-passthrough
+  sandboxDevicePlugin:
+    enabled: true
+  vfioManager:
+    enabled: true
+----
+
+For vGPU, use this fragment and set the vGPU Manager image fields to the private image you built for the confirmed OCP host release:
+
+[source,yaml]
+----
+spec:
+  sandboxWorkloads:
+    enabled: true
+    defaultWorkload: vm-vgpu
+  sandboxDevicePlugin:
+    enabled: true
+  vgpuManager:
+    enabled: true
+    repository: registry.example.com/nvidia
+    image: vgpu-manager
+    version: "replace-with-supported-version"
+    imagePullSecrets:
+      - vgpu-manager-pull-secret
+  vgpuDeviceManager:
+    enabled: true
+----
+
+Reference `vgpu-manager-pull-secret` in the policy's `imagePullSecrets` field. Use `vm-passthrough` or `vm-vgpu` as `sandboxWorkloads.defaultWorkload` only if you want that mode as the default for unlabeled GPU nodes; a node label overrides the default. Do not put registry credentials or licensing tokens in the `ClusterPolicy` YAML.
+
+After enabling sandbox workloads, set the workload label on each GPU worker. Replace `gpu-worker-0` with the target node name. A GPU node can use only one of the `container`, `vm-passthrough`, or `vm-vgpu` modes.
+
+For PCI passthrough, label the node as follows:
+
+[source,bash,role=execute]
+----
+GPU_NODE="gpu-worker-0"
+oc label node "$GPU_NODE" nvidia.com/gpu.workload.config=vm-passthrough --overwrite
+----
+
+For vGPU, label the node as follows:
+
+[source,bash,role=execute]
+----
+GPU_NODE="gpu-worker-0"
+oc label node "$GPU_NODE" nvidia.com/gpu.workload.config=vm-vgpu --overwrite
+----
+
+The `registry.example.com/nvidia` value is a sample. Replace it with the private registry path where you pushed the vGPU Manager image. The image pull Secret only provides registry access; it is separate from the NVIDIA License System token used by the guest.
+
+Wait for the `ClusterPolicy` to report `ready` and for the GPU Operator components to become ready:
+
+[source,bash,role=execute]
+----
+oc get clusterpolicy.nvidia.com
+oc get pods -n nvidia-gpu-operator
+----
+
+For vGPU, configure a supported profile using the GPU Operator vGPU Device Manager configuration. The operator's default profile list and profile capacity vary by GPU model. Do not copy a profile name from another GPU without checking the vGPU support documentation.
+
+For MIG-backed vGPU, use only a supported GPU/profile combination and the NVIDIA AI Enterprise vGPU Manager requirements documented by NVIDIA. The OCP virtualization guide specifies GPU Operator 25.10 or newer for this mode. Set the documented `nvidia.com/vgpu.config` node label for the selected profile. Do not describe MIG-backed vGPU as time slicing; they use different sharing and isolation models.
+
+=== Step 7: Permit the selected resource in HyperConverged
+
+Inspect the current HyperConverged resource before editing it:
+
+[source,bash,role=execute]
+----
+oc get hco kubevirt-hyperconverged -n openshift-cnv -o yaml
+----
+
+Edit the resource and merge the selected fragment into its current `spec.virtualization` section:
+
+[source,bash,role=execute]
+----
+oc edit hco kubevirt-hyperconverged -n openshift-cnv
+----
+
+For GPU Operator-managed PCI passthrough, add an entry under `spec.virtualization.permittedHostDevices.pciHostDevices` with the exact PCI selector and resource name for your GPU. Set `externalResourceProvider: true` because the NVIDIA sandbox device plugin advertises and allocates the resource.
+
+[source,yaml]
+----
+virtualization:
+  permittedHostDevices:
+    pciHostDevices:
+      - pciDeviceSelector: "10DE:2236"
+        resourceName: nvidia.com/GA102GL_A10
+        externalResourceProvider: true
+----
+
+The selector and resource name above are an A10 example. Replace both values with the values for your GPU and the exact resource advertised on the node. For OpenShift-native PCI passthrough without the NVIDIA device plugin, follow the Red Hat example and do not set `externalResourceProvider: true`.
+
+For GPU Operator-managed vGPU, disable native mediated-device creation and permit the exact vGPU resource. The following example uses the OpenShift Virtualization 4.23-and-newer HCO API shape:
+
+[source,yaml]
+----
+virtualization:
+  mediatedDevicesConfiguration:
+    enabled: false
+  permittedHostDevices:
+    mediatedDevices:
+      - mdevNameSelector: NVIDIA A10-12Q
+        resourceName: nvidia.com/NVIDIA_A10-12Q
+        externalResourceProvider: true
+----
+
+Use the API shape exposed by the installed HyperConverged custom resource definition. NVIDIA documents an older feature-gate configuration for earlier OpenShift Virtualization releases. Do not apply both examples. The device name and resource name above are examples; replace them with the exact vGPU profile and resource advertised by the GPU Operator.
+
+The HyperConverged operator replaces the full `permittedHostDevices` lists when you update them. Preserve every existing PCI and mediated-device entry that the cluster needs. Review xref:hyperconverged-configuration.adoc[HyperConverged configuration] before you apply changes.
+
+For vGPU, do not set `mediatedDevicesConfiguration.enabled: false` when you intend OpenShift Virtualization to create and manage the mediated devices itself. Use only one mediated-device manager on a node.
+
+=== Step 8: Attach the GPU to a VM
+
+Stop the VM before adding a GPU. In the VM template, set the `deviceName` to the exact resource name configured in HyperConverged and give the device a VM-local name.
+
+For a PCI passthrough device, use the `hostDevices` field documented by OpenShift Container Platform:
+
+[source,yaml]
+----
+spec:
+  template:
+    spec:
+      evictionStrategy: None
+      domain:
+        devices:
+          hostDevices:
+            - deviceName: nvidia.com/GA102GL_A10
+              name: gpu0
+----
+
+Setting `evictionStrategy: None` prevents the VM from requesting live migration during node maintenance. A VM with a passed-through PCI device cannot live migrate; plan to stop it or keep it on its assigned node during maintenance.
+
+For a vGPU, use the `gpus` field with the mediated resource name:
+
+[source,yaml]
+----
+spec:
+  template:
+    spec:
+      domain:
+        devices:
+          gpus:
+            - deviceName: nvidia.com/NVIDIA_A10-12Q
+              name: gpu0
+----
+
+These are VM template fragments. Merge the selected fragment into your existing VM manifest. Do not add both GPU device fields unless your selected and supported design requires both.
+
+=== Step 9: Install the matching guest driver
+
+Start the VM and install the NVIDIA driver supported for the guest OS and assigned device. For PCI passthrough, install the guest driver supported for the physical GPU. For vGPU, install the NVIDIA vGPU guest driver that matches the host vGPU Manager release. The GPU Operator does not install a guest driver into the VM.
+
+Use NVIDIA's guest driver installation instructions for your specific operating system. Do not install a host driver package in the guest or use a vGPU driver branch that differs from the host Manager release.
+
+=== Step 10: Store and deliver vGPU licensing material
+
+Complete this step only for vGPU software and profiles that require a license. Generate a client configuration token through the NVIDIA Licensing Portal or your Delegated License Service. Create a Kubernetes Secret in the same project as the VM:
+
+[source,bash,role=execute]
+----
+TOKEN_FILE="/path/to/client_configuration_token.tok"
+VM_PROJECT="gpu-test"
+oc create secret generic nvidia-vgpu-license \
+  --from-file=client_configuration_token.tok="$TOKEN_FILE" \
+  -n "$VM_PROJECT"
+----
+
+Add the Secret to the VM as a disk. Merge both the disk and volume entries into the VM template:
+
+[source,yaml]
+----
+spec:
+  template:
+    spec:
+      domain:
+        devices:
+          disks:
+            - name: licensing-secret
+              disk:
+                bus: virtio
+              serial: LICENSESECRET
+      volumes:
+        - name: licensing-secret
+          secret:
+            secretName: nvidia-vgpu-license
+----
+
+Start or restart the VM so the Secret disk is attached. In the guest, identify and mount the read-only Secret disk, then copy the token to NVIDIA's default Linux guest location, `/etc/nvidia/ClientConfigToken`. Configure `/etc/nvidia/gridd.conf` for the licensed vGPU feature and restart `nvidia-gridd`, following the link:https://docs.nvidia.com/vgpu/latest/grid-licensing-user-guide/configuring-nls-licensed-client.html[NVIDIA License System client instructions,window=_blank]. The guest must be able to reach the selected CLS or DLS licensing service over the ports required by NVIDIA.
+
+Do not place a token value in VM YAML, cloud-init user data, logs, or source control. Restrict Secret access to the administrators and service accounts that need it. A Secret update is not propagated into an already running VM; restart the VM after rotating the token. Remove the Secret disk and Secret when they are no longer needed.
+
+=== Step 11: Verify the host resource, VM attachment, and guest driver
+
+Confirm the GPU resource is allocatable on the target node:
+
+[source,bash,role=execute]
+----
+GPU_NODE="gpu-worker-0"
+oc get node "$GPU_NODE" -o json | jq '.status.allocatable | with_entries(select(.key | startswith("nvidia.com/")))'
+----
+
+Check the VM and VMI events if the VM is pending or fails to start:
+
+[source,bash,role=execute]
+----
+VM_NAME="gpu-test-vm"
+VM_PROJECT="gpu-test"
+oc describe vm "$VM_NAME" -n "$VM_PROJECT"
+oc get vmi "$VM_NAME" -n "$VM_PROJECT" -o wide
+----
+
+In the guest, confirm that the NVIDIA device and driver are visible:
+
+[source,bash]
+----
+lspci -nnk -d 10de:
+nvidia-smi
+----
+
+For vGPU, verify the license status in `nvidia-smi -q` and confirm that the guest can reach its NVIDIA License System service. For passthrough, verify the VM is scheduled on a node that has the requested GPU resource and that the host assigned the device to `vfio-pci` before VM launch.
+
+Use guest `nvidia-smi` and workload metrics to observe the device from inside the VM. The NVIDIA GPU Operator OpenShift Virtualization guide lists DCGM and DCGM Exporter for container workload nodes; it does not list them among the VM passthrough or vGPU node components. Confirm a supported host-side monitoring approach for your exact operator version before relying on those metrics. NVIDIA's separate KubeVirt DRA guide explicitly prohibits DCGM and DCGM Exporter on DRA VFIO nodes, which is another reason to keep DRA out of an OCP 5.0 procedure until the combination is listed as supported.
+
+== Troubleshooting
+
+[cols="2,2,3",options="header"]
+|===
+| Symptom | Layer | Checks
+
+| The node has no allocatable NVIDIA resource
+| GPU Operator or node
+| Check the `nvidia.com/gpu.workload.config` label, the `ClusterPolicy` components, GPU Operator pod status, the selected vGPU profile, and GPU Operator events. For PCI passthrough, verify the GPU is bound to the expected host driver.
+
+| The GPU resource is allocatable but the VM stays pending
+| Scheduler or VM configuration
+| Confirm the VM `deviceName` matches `resourceName`, the node has capacity, and node selectors, taints, tolerations, and affinity allow the VM onto a GPU node. Inspect VM events with `oc describe vm`.
+
+| HyperConverged does not expose the device
+| OpenShift Virtualization configuration
+| Check the PCI selector or `mdevNameSelector`, resource name, and `externalResourceProvider` value. For GPU Operator-managed vGPU, confirm native mediated-device creation is disabled and the device manager owns the profile.
+
+| The VM starts but the guest does not detect a GPU
+| VM or host device assignment
+| Check the VM device field and node placement. For passthrough, verify IOMMU is enabled and VFIO owns the device. Review VMI and virt-launcher events before changing node drivers.
+
+| The guest sees the device but `nvidia-smi` fails
+| Guest driver
+| Verify the guest OS is supported and the installed driver matches the physical GPU or the host vGPU Manager release. Reinstall the supported guest package if the driver does not load.
+
+| vGPU appears unlicensed
+| Licensing
+| Check the token, guest `gridd.conf`, guest clock, license service address, DNS, firewall or proxy path, and NVIDIA License System availability. Review the link:https://docs.nvidia.com/vgpu/troubleshooting/latest/licensing.html[NVIDIA licensing troubleshooting guide,window=_blank].
+|===
+
+For GPU Operator-managed vGPU, check the link:https://docs.nvidia.com/datacenter/cloud-native/openshift/26.7/openshift-virtualization.html[NVIDIA OpenShift Virtualization integration guide,window=_blank]. For native PCI passthrough, compare the host and VM configuration with the link:https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/virtualization/managing-vms[OCP 5.0 PCI passthrough documentation,window=_blank].
+
+== Cleanup
+
+. If you created a VM only for this procedure, confirm its exact name and project. Stop and delete that test VM only; keep any pre-existing VM:
++
+[source,bash,role=execute]
+----
+VM_NAME="gpu-test-vm"
+VM_PROJECT="gpu-test"
+virtctl stop "$VM_NAME" -n "$VM_PROJECT"
+oc delete vm "$VM_NAME" -n "$VM_PROJECT"
+----
+
+. Delete the licensing Secret if you created it for this test:
++
+[source,bash,role=execute]
+----
+VM_PROJECT="gpu-test"
+oc delete secret nvidia-vgpu-license -n "$VM_PROJECT"
+----
+
+. Remove only the node labels and GPU configuration entries that you added for this test. Preserve other nodes' workload modes, existing `permittedHostDevices` entries, and shared GPU Operator configuration.
+
+== Summary
+
+You installed or verified NFD and the NVIDIA GPU Operator, compared PCI passthrough with NVIDIA vGPU, selected a GPU Operator or OpenShift-native configuration path, exposed the device through HyperConverged, attached it to a VM, installed the matching guest driver, and verified the device. Check the current support matrices before each deployment because the GPU, host, OpenShift Virtualization, GPU Operator, vGPU Manager, guest driver, and licensing requirements must match.
+
+== See Also
+
+* xref:hyperconverged-configuration.adoc[Customizing the HyperConverged Operator Configuration]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/virtualization/managing-vms[OpenShift Container Platform 5.0 virtualization documentation,window=_blank]
+* link:https://docs.nvidia.com/datacenter/cloud-native/openshift/26.7/openshift-virtualization.html[NVIDIA GPU Operator with OpenShift Virtualization,window=_blank]
+* link:https://docs.nvidia.com/datacenter/cloud-native/openshift/26.7/install-nfd.html[NVIDIA Node Feature Discovery Operator installation,window=_blank]
+* link:https://docs.nvidia.com/datacenter/cloud-native/openshift/26.7/install-gpu-ocp.html[NVIDIA GPU Operator installation on OpenShift,window=_blank]
+* link:https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/26.7/platform-support.html[NVIDIA GPU Operator platform support,window=_blank]
+* link:https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/26.7/gpu-operator-kubevirt-dra.html[NVIDIA GPU Operator with KubeVirt DRA,window=_blank] — DRA attachment is not presented as an OCP 5.0 procedure because the cited NVIDIA OCP virtualization support matrix does not list OCP 5.0.
+* xref:vm-templates.adoc[Creating VM Templates]
