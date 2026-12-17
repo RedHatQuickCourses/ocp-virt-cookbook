@@ -1,0 +1,59 @@
+# Disk I/O Error Policy
+:navtitle: Disk I/O Error Policy:
+
+## Overview
+
+This tutorial explains how to configure a disk I/O error policy for VMs in OpenShift Virtualization. The disk I/O error policy determines how the system responds to disk I/O errors that occur during VM operation.
+
+== Prerequisites
+
+* OpenShift v4.29 or later
+* OpenShift CLI installed
+* cluster admin access
+
+### Setting a Disk I/O Error Policy
+
+To set a disk I/O error policy for a VM in OpenShift Virtualization, you need to modify the VM's specification in the cluster. The error policy can be configured for each disk attached to the VM. The available policies are: ignore, stop, and report. You can set the desired policy by editing the VM's YAML definition and adding the `diskIOErrorPolicy` field under the disk configuration.
+
+[source,bash,role=execute]
+
+----
+oc edit vm <vm-name>
+----
+
+Navigate to spec.template.spec.domain.devices.disks and add the `diskIOErrorPolicy` field with the desired value (ignore, stop, or report) for each disk. For example, to set the policy to `report` for a disk named `my-disk`, you would add the following line
+
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+...
+spec:
+  template:
+    spec:
+      domain:
+        devices:
+          disks:
+            - name: my-disk
+              diskIOErrorPolicy: report #add this line to set the policy
+...
+----
+
+
+### What are the Disk I/O Error Policies?
+
+#### Ignore
+The `ignore` policy allows the VM to continue operating even if a disk I/O error occurs. This means that the VM will not be stopped or reported, and it will continue to function as if the error did not occur. This policy is useful in scenarios where disk I/O errors are expected and do not significantly impact the VM's operation.
+
+#### Stop
+The `stop` policy causes the VM to stop operating if a disk I/O error occurs. This means that the VM will be terminated and will not continue to function. This policy is useful in scenarios where disk I/O errors are critical and cannot be ignored.
+
+#### Report
+The `report` policy causes the system to report a disk I/O error when it occurs, but allows the VM to continue operating. This means that the error will be logged and reported, but the VM will not be stopped or terminated. This policy is useful in scenarios where disk I/O errors need to be monitored and reported, but do not significantly impact the VM's operation.      
+
+## Summary
+
+* The disk I/O error policy determines how the system responds to disk I/O errors that occur during VM operation.
+* The available policies are: ignore, stop, and report. 
+* These can be set by editing the VM's YAML definition and adding the `diskIOErrorPolicy` field under the disk configuration.
