@@ -1,0 +1,39 @@
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: fedora-instancetype-change
+  namespace: instancetype-change-demo
+spec:
+  runStrategy: Manual
+  instancetype:
+    name: u1.medium
+    kind: VirtualMachineClusterInstancetype
+  preference:
+    name: fedora
+    kind: VirtualMachineClusterPreference
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: fedora-instancetype-change
+    spec:
+      domain:
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:latest
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora123
+              chpasswd:
+                expire: false
